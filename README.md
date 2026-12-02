@@ -234,8 +234,6 @@ curl -X POST https://<API_BASE_URL>/event/register_identity \
 }'
 ```
 
-> **Note**: The encoding of `eventDefinition` is specified in [rolling-shutter](https://github.com/shutter-network/rolling-shutter/blob/main/docs/spec.md). It is a concatenation of contract address and the rlp encoding of all conditions. Event definitions should be constructed by using provided tooling (i.e. `/compile_event_trigger_definition` endpoint or `etdc` utility).
-
 #### Example Response
 ```json
 {
@@ -257,7 +255,7 @@ Refer to the `/event/get_trigger_expiration_block` endpoint in the Swagger docum
 
 #### Example Request
 ```bash
-curl -X GET "https://<API_BASE_URL>/event/get_trigger_expiration_block?eon=1&identityPrefix=0x32fdbd2ca52e171f77db2757ff6200cd8446350f927a3ad46c0565483dd8b41c"
+curl -X GET "https://<API_BASE_URL>/event/get_trigger_expiration_block?eon=1&identity=0xdfb9b97b2ff057a1fdff173e10e974ffb16c28105f0524b33e8a6906c6c81dc0"
 ```
 
 #### Example Response
@@ -386,7 +384,7 @@ const msgHex = stringToHex("please hide this message")
 const sigmaHex = "0x312c10b186086d502ba683cffc2ae650d53b508904b3c430df8e7d5aa336c0f5";
 
 // Encrypt the message
-const encryptedCommitment = await encryptData(message, eonPublicKey, identityPreimageHex, sigma);
+const encryptedCommitment = await encryptData(msgHex, identityPreimageHex, eonKeyHex, sigmaHex);
 // Print the encrypted commitment
 console.log("Encrypted Commitment:", encryptedCommitment);
 ```

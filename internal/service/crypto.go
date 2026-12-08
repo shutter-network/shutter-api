@@ -380,16 +380,16 @@ func CompileEventTriggerDefinition(ctx *gin.Context) {
 			http.StatusBadRequest,
 		)
 		ctx.Error(err)
+		return
 	}
 	resp, errors := usecase.CompileEventTriggerDefinitionInternal(req)
 	if len(errors) > 0 {
 		for _, err := range errors {
 			ctx.Error(err)
 		}
-		ctx.JSON(http.StatusBadRequest, ctx.Errors.JSON())
-	} else {
-		ctx.JSON(http.StatusOK, resp)
+		return
 	}
+	ctx.JSON(http.StatusOK, resp)
 }
 
 //	@BasePath	/api

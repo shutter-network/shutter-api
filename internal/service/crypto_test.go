@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,8 @@ import (
 	shs "github.com/shutter-network/rolling-shutter/rolling-shutter/keyperimpl/shutterservice"
 	help "github.com/shutter-network/rolling-shutter/rolling-shutter/keyperimpl/shutterservice/help"
 	shcommon "github.com/shutter-network/shutter-api/common"
+	sherror "github.com/shutter-network/shutter-api/internal/error"
+	"github.com/shutter-network/shutter-api/internal/middleware"
 	"github.com/shutter-network/shutter-api/internal/usecase"
 	"github.com/stretchr/testify/require"
 	"gotest.tools/assert"
@@ -26,6 +29,7 @@ import (
 
 func setupRouter() *gin.Engine {
 	router := gin.Default()
+	router.Use(middleware.ErrorHandler())
 	router.POST("/test", CompileEventTriggerDefinition)
 	return router
 }
@@ -53,6 +57,68 @@ func TestEventDecryptionValidation(t *testing.T) {
 		req, _ := http.NewRequest("POST", "/test", strings.NewReader(bites))
 		router.ServeHTTP(w, req)
 		assert.Check(t, w.Code != 200, "error returned 200")
+		require.True(t, json.Valid(w.Body.Bytes()), "response body must be valid JSON, got: %s", w.Body.String())
+	}
+}
+
+func TestCompileEventTriggerDefinition_SingleValidJSONError(t *testing.T) {
+	router := gin.New()
+	router.Use(middleware.ErrorHandler())
+	router.POST("/api/event/compile_trigger_definition", CompileEventTriggerDefinition)
+
+	testCases := []struct {
+		name         string
+		body         string
+		expectedDesc string
+		expectedMeta string
+	}{
+		{
+			name:         "invalid JSON syntax",
+			body:         `{foo: "bar"}`,
+			expectedDesc: "unable to decode request body, JSON invalid",
+		},
+		{
+			name:         "integer literal number instead of string",
+			body:         `{"contract": "0x3465a347342B72BCf800aBf814324ba4a803c32b", "eventSig": "Transfer(indexed from address, indexed to address, amount uint256)", "arguments": [{"name": "from", "op": "eq", "bytes": "0x456d9347342B72BCf800bBf117391ac2f807c6bF"}, {"name": "amount", "op": "gte", "number": 25433}]}`,
+			expectedDesc: "unable to decode request body, JSON invalid",
+			expectedMeta: "cannot unmarshal number into Go struct field EventArgument.arguments.number of type string",
+		},
+		{
+			name:         "invalid Solidity eventSig with valid JSON",
+			body:         `{"contract": "0x3465a347342B72BCf800aBf814324ba4a803c32b", "eventSig": "Transfer(indexed from address, indexed to address, amount uint256)", "arguments": [{"name": "from", "op": "eq", "bytes": "0x456d9347342B72BCf800bBf117391ac2f807c6bF"}, {"name": "amount", "op": "gte", "number": "25433"}]}`,
+			expectedDesc: "unable to parse event trigger definition",
+		},
+		{
+			name:         "multiple validation errors emit single error object",
+			body:         `{"arguments": []}`,
+			expectedDesc: "unable to parse event trigger definition",
+			expectedMeta: "Contract address empty",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/api/event/compile_trigger_definition", strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			router.ServeHTTP(w, req)
+
+			require.Equal(t, http.StatusBadRequest, w.Code)
+			require.True(t, json.Valid(w.Body.Bytes()), "expected single valid JSON error body, got: %s", w.Body.String())
+
+			dec := json.NewDecoder(strings.NewReader(w.Body.String()))
+			var httpErr sherror.Http
+			require.NoError(t, dec.Decode(&httpErr))
+
+			var trailing any
+			require.ErrorIs(t, dec.Decode(&trailing), io.EOF, "expected single JSON object without trailing data, got: %s", w.Body.String())
+
+			require.Equal(t, http.StatusBadRequest, httpErr.StatusCode)
+			require.Equal(t, tc.expectedDesc, httpErr.Description)
+			if tc.expectedMeta != "" {
+				require.Contains(t, httpErr.Metadata, tc.expectedMeta)
+			}
+		})
 	}
 }
 

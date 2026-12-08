@@ -11,15 +11,19 @@ import (
 func ErrorHandler() gin.HandlerFunc {
 	return func(ctx *gin.Context) {
 		ctx.Next()
-		for _, err := range ctx.Errors {
-			switch e := err.Err.(type) {
-			case *error.Http:
-				ctx.AbortWithStatusJSON(e.StatusCode, e)
-			case error.Http:
-				ctx.AbortWithStatusJSON(e.StatusCode, e)
-			default:
-				ctx.AbortWithStatusJSON(http.StatusInternalServerError, map[string]string{"message": "Service Unavailable"})
-			}
+		if len(ctx.Errors) == 0 || ctx.Writer.Written() {
+			return
 		}
+		switch e := ctx.Errors[0].Err.(type) {
+		case *error.Http:
+			if e != nil {
+				ctx.AbortWithStatusJSON(e.StatusCode, e)
+				return
+			}
+		case error.Http:
+			ctx.AbortWithStatusJSON(e.StatusCode, e)
+			return
+		}
+		ctx.AbortWithStatusJSON(http.StatusInternalServerError, map[string]string{"message": "Service Unavailable"})
 	}
 }

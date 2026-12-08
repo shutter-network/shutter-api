@@ -174,7 +174,7 @@ curl -X POST https://<API_BASE_URL>/event/compile_trigger_definition \
 -H "Content-Type: application/json" \
 -d '{
   "contract": "0x3465a347342B72BCf800aBf814324ba4a803c32b",
-  "eventSig": "Transfer(indexed from address, indexed to address, amount uint256)",
+  "eventSig": "event Transfer(address indexed from, address indexed to, uint256 amount)",
   "arguments": [
     {
       "name": "from",
@@ -184,7 +184,7 @@ curl -X POST https://<API_BASE_URL>/event/compile_trigger_definition \
     {
       "name": "amount",
       "op": "gte",
-      "number": 25433
+      "number": "25433"
     }
   ]
 }'
